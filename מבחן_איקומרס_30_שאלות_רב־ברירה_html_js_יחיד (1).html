@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>מבחן איקומרס – 30 שאלות</title>
+  <style>
+    :root{--ok:#16a34a;--err:#dc2626;--muted:#6b7280;--card:#ffffff;--bg:#f6f7fb;--primary:#2563eb;--amber:#f59e0b}
+    html,body{height:100%}
+    body{margin:0;font-family:"Heebo",system-ui,Arial;background:var(--bg);color:#111}
+    .wrap{max-width:980px;margin:40px auto;padding:0 16px}
+    .status-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:center;font-size:18px;font-weight:700;margin-bottom:12px;color:#1f2937}
+    .progress{flex:1;height:10px;background:#e5e7eb;border-radius:999px;overflow:hidden}
+    .progress>span{display:block;height:100%;width:0;background:var(--primary);transition:width .3s ease}
+    .card{background:var(--card);border-radius:16px;box-shadow:0 6px 24px rgba(0,0,0,.06);padding:18px;margin:14px 0;opacity:0;transform:translateY(8px);transition:opacity .35s ease, transform .35s ease}
+    .card.show{opacity:1;transform:translateY(0)}
+    .q-title{font-weight:800;margin:0 0 12px 0}
+    .options{display:grid;gap:10px;margin-top:12px}
+    .opt{border:1px solid #e5e7eb;border-radius:12px;padding:12px;cursor:pointer;user-select:none}
+    .opt:focus{outline:3px solid rgba(37,99,235,.35)}
+    .opt.disabled{opacity:.85;cursor:not-allowed}
+    .opt.correct{background:#e8f7ee;border-color:var(--ok)}
+    .opt.wrong{background:#fde8e8;border-color:var(--err)}
+    .feedback{margin-top:10px;font-size:14px;min-height:28px}
+    .feedback.ok{color:var(--ok)}
+    .feedback.err{color:var(--err)}
+    .badge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px}
+    .badge.ok{background:#e8f7ee;color:var(--ok)}
+    .badge.err{background:#fde8e8;color:var(--err)}
+    .timer-bottom{text-align:center;font-size:18px;font-weight:700;margin-top:8px;color:#374151}
+    .timer-bar{height:8px;background:#e5e7eb;border-radius:999px;overflow:hidden;margin-top:8px}
+    .timer-bar>span{display:block;height:100%;width:100%;background:var(--amber);transition:width 1s linear}
+    .finish-btn{border:0;border-radius:12px;padding:14px 32px;font-size:18px;font-weight:800;cursor:pointer;background:var(--primary);color:#fff;box-shadow:0 8px 18px rgba(37,99,235,.18)}
+    .next-btn{margin-top:12px;padding:10px 20px;border:0;border-radius:8px;background:var(--primary);color:#fff;cursor:pointer}
+    .ghost-btn{margin-top:12px;padding:10px 20px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;color:#111;cursor:pointer}
+    .result-card{margin:24px 0;padding:18px;border-radius:16px;background:#fff;box-shadow:0 10px 24px rgba(0,0,0,.08);text-align:center}
+    .big-score{font-size:clamp(48px,10vw,96px);font-weight:900;margin:12px 0}
+    .muted{color:#6b7280}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="status-bar">
+      <div id="statusText">שאלה 0/30 | נכונות: 0 | ציון: 0</div>
+      <div class="progress" aria-label="התקדמות"><span id="progressFill"></span></div>
+    </div>
+
+    <!-- פתיח -->
+    <div id="intro" class="card show" style="text-align:center">
+      <h2 style="margin-top:0">מבחן איקומרס – 30 שאלות</h2>
+      <p style="font-size:16px;margin:8px 0;color:#374151">כל השאלות יחד שוות <strong>100 נקודות</strong>. יש <strong>30 שניות</strong> לכל שאלה, תשובה אחת בלבד.</p>
+      <ul style="text-align:right;max-width:740px;margin:10px auto">
+        <li>המעבר לשאלה הבאה: <strong>אוטומטי בתשובה נכונה</strong>.</li>
+        <li>בתשובה שגויה/אזל הזמן: מוצגת התשובה הנכונה וכפתור <strong>"הבא"</strong>.</li>
+        <li>בסיום השאלה האחרונה: מוצג הציון מייד.</li>
+      </ul>
+      <button id="startBtn" class="finish-btn">▶ התחל</button>
+    </div>
+
+    <!-- אזור השאלות -->
+    <div id="questionHost" style="display:none"></div>
+
+    <!-- טיימר -->
+    <div id="timerBar" class="timer-bottom" style="display:none">⏱️ זמן שנותר: <span id="timer">30</span> שניות
+      <div class="timer-bar"><span id="timerFill"></span></div>
+    </div>
+
+    <!-- תוצאות/סיום -->
+    <div id="result"></div>
+  </div>
+
+<script>
+// ----------------- בנק שאלות (30 ללא כפילות) -----------------
+const questions = [
+  { q: "מהו ROAS?", options:["מדד שמראה כמה הכנסות התקבלו מכל שקל פרסום","מדד שביעות רצון","שיעור נטישה","עלות רכישת לקוח"], correct:0, explain:"ROAS = Return On Ad Spend – הכנסות / הוצאות פרסום."},
+  { q: "מהו ROI?", options:["החזר השקעה – כמה רווח נוצר ביחס להשקעה","מדד שביעות רצון","שיעור קליקים","עלות רכישה"], correct:0, explain:"ROI = (רווח נטו ÷ ההשקעה)."},
+  { q:"מהו PPC?",options:["מודל תשלום לפי הקלקה","עלות לאלף חשיפות","שיעור המרה","ערך חיי לקוח"],correct:0,explain:"PPC = Pay Per Click."},
+  { q:"מהו SEO?",options:["אופטימיזציה לקידום אורגני במנועי חיפוש","שירות לקוחות","מודל תשלום","עלות לרכישה"],correct:0,explain:"SEO – שיפור נראות אורגנית."},
+  { q:"מהו יחס המרה?",options:["אחוז המבקרים שביצעו פעולה רצויה","עלות רכישת לקוח","ערך הזמנה ממוצעת","שיעור נטישה"],correct:0,explain:"Conversions ÷ Visits × 100%."},
+  { q:"מהו CTR?",options:["אחוז ההקלקות מתוך כמות החשיפות","שיעור הנטישה","שיעור רכישות חוזרות","שיעור החזרות"],correct:0,explain:"Click-Through Rate = Clicks/Impressions."},
+  { q:"מהו CPA?",options:["עלות ממוצעת להשגת לקוח/רכישה","עלות למודעה","עלות לאלף חשיפות","עלות לשירות"],correct:0,explain:"Cost Per Acquisition."},
+  { q:"מהו LTV?",options:["הערך המצטבר של לקוח לאורך זמן","שיעור נטישה","עלות לקליק","שיעור המרות"],correct:0,explain:"Lifetime Value – שווי צפוי ללקוח לאורך הקשר."},
+  { q:"מהו CAC?",options:["עלות רכישת לקוח חדש","ערך הזמנה ממוצעת","שיעור קליקים","חוויית משתמש"],correct:0,explain:"Customer Acquisition Cost."},
+  { q:"מהו AOV?",options:["ערך הזמנה ממוצעת","שיעור החזרות","עלות רכישה","יחס המרה"],correct:0,explain:"Average Order Value = הכנסות ÷ הזמנות."},
+  { q:"מהו Bounce Rate?",options:["אחוז המשתמשים שעוזבים לאחר דף אחד","עלות לרכישה","יחס המרה","ערך הזמנה"],correct:0,explain:"יציאה מדף הכניסה ללא אינטראקציה."},
+  { q:"מהו Cart Abandonment Rate?",options:["אחוז המשתמשים שנטשו עגלה לפני רכישה","שיעור נטישה כללי","שיעור הקלקות","ערך הזמנה ממוצע"],correct:0,explain:"עגלות נטושות ÷ עגלות שנוצרו."},
+  { q:"מהו Upsell?",options:["הצעת מוצר יקר יותר/שדרוג ללקוח","הצעת מוצר משלים","החזר כספי","פרסום מחדש"],correct:0,explain:"הגדלת ערך ההזמנה בעזרת מוצר יקר יותר."},
+  { q:"מהו Cross-sell?",options:["הצעת מוצר משלים ללקוח","הצעת מוצר יקר יותר","אופטימיזציה","שיעור נטישה"],correct:0,explain:"מוצרים משלימים שמעלים AOV."},
+  { q:"מהי Email Marketing Automation?",options:["מערכות שמבצעות שיווק באימייל בצורה אוטומטית","מערכת לניהול מלאי","מערכת תשלומים","מערכת לוגיסטית"],correct:0,explain:"טריגרים/פלואים/סגמנטציה לשליחת מיילים."},
+  { q:"מהו Remarketing?",options:["פרסום חוזר למבקרים שלא המירו","שיעור קליקים","שירות לקוחות","עיצוב ממשק"],correct:0,explain:"מודעות לקהלים שביקרו באתר כדי להחזירם."},
+  { q:"מהו Pixel Tracking?",options:["קוד זעיר למדידת פעולות משתמש באתר","שירות לקוחות","מודל פרסום","עלות רכישה"],correct:0,explain:"כמו Facebook Pixel/GA4 – למדידת אירועים."},
+  { q:"מהו UX?",options:["חוויית משתמש – שימושיות וזרימה","עיצוב לוגו","מודל תשלום","אופטימיזציית חיפוש"],correct:0,explain:"נוחות, בהירות, אמון, הקטנת חיכוך."},
+  { q:"מהו UI?",options:["עיצוב הממשק – ויזואליות ורכיבים","תמיכה לקוחות","אסטרטגיית תוכן","הפצה לוגיסטית"],correct:0,explain:"טיפוגרפיה, צבעים, כפתורים, היררכיה."},
+  { q:"מהו Same Store Sales (SS)?",options:["מכירות של חנויות זהות בין תקופות","שיעור קליקים","עלות רכישה","החזר השקעה"],correct:0,explain:"השוואת אותם סניפים ללא חנויות חדשות."},
+  { q:"מהו Checkout Optimization?",options:["אופטימיזציה של תהליך התשלום","ניהול מלאי","מודל רכישה","שירות לקוחות"],correct:0,explain:"קיצור צעדים, שדות חכמים, אמון ותשלומים."},
+  { q:"מה החשיבות של אסטרטגיית תוכן באתר?", options:["צבעוניות רבה","שיפור SEO, אחידות מסרים והמרות","קיצור זמני טעינה","הוספת באנרים"], correct:1, explain:"מעלה רלוונטיות ומקדמת המרות לאורך המשפך."},
+  { q:"עיקרון מרכזי ל-UX טוב הוא:", options:["ניווט פשוט וברור","עמודי מוצר אינסופיים","טפסים מסובכים","כמה שיותר באנרים"], correct:0, explain:"מיפוי מידע נקי וניווט עקבי."},
+  { q:"איזו פעולה תורמת ל-SEO?", options:["מילים רנדומליות","כותרות H1/H2 ותיאורי מטא מדויקים","ריבוי באנרים","קיצור העגלה"], correct:1, explain:"סמנטיקה + מטא איכותי משפרים אינדוקס."},
+  { q:"שלושת ה-KPI המרכזיים למסחר הם:", options:["תנועה, יחס המרה, AOV","מספר עובדים, תקציב, צבע","סלוגנים ותמונות","כמות מיילים ושעות פעילות"], correct:0, explain:"שלושתם יחד מניעים הכנסות."},
+  { q:"מהירות טעינה איטית גורמת ל-", options:["אין השפעה","נטישה גבוהה ופגיעה בהמרות","נאמנות גבוהה","פגיעה ב-SEO במהירות"], correct:1, explain:"מהירות = חוויה + דירוג + המרה."},
+  { q:"תחזוקה שוטפת נכונה היא:", options:["עדכון גרסאות ותוספים קבוע","מחיקת נתוני משתמשים שבועית","עוד באנרים","ביטול דוחות"], correct:0, explain:"עדכון = אבטחה ויציבות."},
+  { q:"אתגר מרכזי בתשלומים אונליין:", options:["צבע כפתור","אבטחת מידע וחוויית תשלום חלקה","עוד פרטים בטופס","באנרים בקופה"], correct:1, explain:"חיכוך נמוך + אבטחה = המרה."},
+  { q:"חיזוק אבטחת מידע נעשה ע"+"י:", options:["סיסמאות חלשות","SSL והצפנת נתונים","שמירת כרטיסים בטקסט גלוי","גישה מלאה לכולם"], correct:1, explain:"TLS/SSL מגן על נתונים בתנועה."},
+  { q:"ניהול מבצעים עונתיים נכון:", options:["הנחות גורפות","מיקוד לפי נתוני מכירות","להעלות מחירים בסייל","להתעלם מתחרות"], correct:1, explain:"סיגמנטציה לפי רווחיות וביקוש."},
+  { q:"אינטגרציה חיונית למסחר:", options:["CRM לניהול לקוחות","לוח שנה למנהל","משחק לעובדים","מונה כניסות צבעוני"], correct:0, explain:"CRM מאפשר ניהול 360° והמשכיות."}
+];
+
+// ----------------- סטייט וניקוד -----------------
+let started=false,current=0,correctCount=0,locked=false,timerId=null,timeLeft=30;
+let quiz=[]; let totalPoints=0; // מצטבר לפי משקל לכל תשובה נכונה
+const Q_TIME = 30; // שניות לשאלה
+
+function questionWeight(){return 100/quiz.length;}
+
+// ----------------- כלי עזר -----------------
+function shuffle(a){const arr=a.slice();for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}return arr;}
+function clamp(n,min,max){return Math.max(min,Math.min(max,n));}
+
+// ----------------- רנדר שאלה -----------------
+function renderQuestion(){
+  const host=document.getElementById('questionHost'); host.innerHTML="";
+  if(current < quiz.length){
+    const item=quiz[current];
+    const card=document.createElement('div'); card.className='card';
+    const title=document.createElement('h3'); title.className='q-title'; title.textContent=`${current+1}. ${item.q}`;
+
+    const opts=document.createElement('div'); opts.className='options'; opts.setAttribute('role','listbox');
+    shuffle(item.options.map((t,i)=>({t,idx:i}))).forEach((obj,ix)=>{
+      const label=document.createElement('button');
+      label.type='button';
+      label.className='opt';
+      label.textContent=obj.t;
+      label.setAttribute('role','option');
+      label.setAttribute('aria-selected','false');
+      label.dataset.correct=(obj.idx===item.correct)?'1':'0';
+      label.addEventListener('click',()=>handleAnswer(obj.idx,label),{once:true});
+      opts.appendChild(label);
+      if(ix===0) label.focus();
+    });
+
+    const feedback=document.createElement('div'); feedback.className='feedback'; feedback.id='fb';
+    card.append(title,opts,feedback);
+    host.appendChild(card);
+    requestAnimationFrame(()=>card.classList.add('show'));
+    locked=false; startTimer(); updateStatus();
+  } else {
+    finish();
+  }
+}
+
+// ----------------- לוגיקת תשובה -----------------
+function lockOptions(){ if(locked) return; locked=true; document.querySelectorAll('.opt').forEach(el=>{el.classList.add('disabled'); el.disabled=true; el.setAttribute('aria-disabled','true');}); stopTimer(); }
+
+function handleAnswer(i,label){
+  if(locked) return;
+  lockOptions();
+  const item=quiz[current];
+  const fb=document.getElementById('fb');
+  const correctEl=document.querySelector('.opt[data-correct="1"]');
+  const isCorrect=label.dataset.correct==='1';
+  if(isCorrect){
+    correctCount++; totalPoints += questionWeight();
+    label.classList.add('correct');
+    fb.className='feedback ok';
+    fb.innerHTML='<span class="badge ok">תשובה נכונה</span>';
+    setTimeout(()=>{nextQuestion();},800);
+  } else {
+    label.classList.add('wrong');
+    if(correctEl) correctEl.classList.add('correct');
+    fb.className='feedback err';
+    fb.innerHTML=`<span class="badge err">שגוי</span><div class="explain">${item.explain}</div>`;
+    const nextBtn=document.createElement('button');
+    nextBtn.textContent='הבא ▶';
+    nextBtn.className='next-btn';
+    nextBtn.onclick=()=>{nextQuestion();};
+    fb.appendChild(nextBtn);
+  }
+  updateStatus();
+}
+
+// ----------------- טיימר -----------------
+function startTimer(){
+  timeLeft=Q_TIME; updateTimer();
+  const bar=document.getElementById('timerBar'); bar.style.display='block';
+  const fill=document.getElementById('timerFill'); fill.style.width='100%';
+  timerId=setInterval(()=>{
+    timeLeft = clamp(timeLeft-1,0,Q_TIME); updateTimer();
+    const pct = Math.max(0, (timeLeft/Q_TIME)*100);
+    fill.style.width = pct + '%';
+    if(timeLeft<=0){
+      stopTimer();
+      if(!locked){
+        const item=quiz[current];
+        const fb=document.getElementById('fb');
+        const correctEl=document.querySelector('.opt[data-correct="1"]'); if(correctEl) correctEl.classList.add('correct');
+        fb.className='feedback err';
+        fb.innerHTML=`<span class="badge err">לא נענתה בזמן</span><div class="explain">${item.explain}</div>`;
+        const nextBtn=document.createElement('button');
+        nextBtn.textContent='הבא ▶'; nextBtn.className='next-btn'; nextBtn.onclick=()=>{nextQuestion();};
+        fb.appendChild(nextBtn);
+        locked=true;
+      }
+    }
+  },1000);
+}
+function updateTimer(){document.getElementById('timer').textContent=timeLeft;}
+function stopTimer(){if(timerId){clearInterval(timerId);timerId=null;}}
+
+// ----------------- ניווט ועדכון סטטוס -----------------
+function nextQuestion(){
+  stopTimer();
+  current++;
+  renderQuestion();
+}
+
+function updateStatus(){
+  const total=quiz.length; const score=Math.round(totalPoints);
+  const text=`שאלה ${Math.min(current+1,total)}/${total} | נכונות: ${correctCount} | ציון: ${score}`;
+  document.getElementById('statusText').textContent=text;
+  const pct = total? (current/total)*100 : 0; document.getElementById('progressFill').style.width=pct+'%';
+}
+
+function finish(){
+  document.getElementById('questionHost').innerHTML="";
+  document.getElementById('timerBar').style.display='none';
+  const total=quiz.length;
+  const points=Math.round(totalPoints*100)/100; // שתי ספרות אחרי הנקודה
+  document.getElementById('progressFill').style.width='100%';
+  document.getElementById('statusText').textContent=`סיום | נכונות: ${correctCount}/${total} | ציון: ${Math.round(points)}`;
+  document.getElementById('result').innerHTML=`<div class='result-card'><div class='muted'>התוצאה הסופית</div><div class='big-score'>${points} / 100</div><div>ענית נכון על <strong>${correctCount}</strong> מתוך <strong>${total}</strong></div><button class="ghost-btn" id="replayBtn">🔄 שחק שוב</button></div>`;
+  document.getElementById('replayBtn').onclick=()=>resetAndStart();
+}
+
+// ----------------- התחלה/איפוס -----------------
+function startQuiz(){
+  if(started) return; started=true;
+  document.getElementById('intro').style.display='none';
+  document.getElementById('questionHost').style.display='block';
+  quiz=shuffle(questions); // ערבוב שאלות בכל הרצה
+  current=0; correctCount=0; locked=false; totalPoints=0;
+  renderQuestion();
+}
+function resetAndStart(){
+  document.getElementById('result').innerHTML='';
+  started=false; startQuiz();
+}
+
+// ----------------- חיבורי אירועים -----------------
+window.addEventListener('DOMContentLoaded',()=>{
+  const btn=document.getElementById('startBtn'); if(btn) btn.addEventListener('click',startQuiz);
+});
+
+// ----------------- בדיקות קלות (קונסול) -----------------
+(function testSuite(){
+  const t=(name,fn)=>{try{fn();console.log('✅',name);}catch(e){console.error('❌',name,'\n',e.message)}};
+  t('הכפתור קיים',()=>{ if(!document.getElementById('startBtn')) throw new Error('startBtn missing'); });
+  t('startQuiz מוגדרת',()=>{ if(typeof startQuiz!== 'function') throw new Error('startQuiz not a function'); });
+  t('מספר השאלות = 30',()=>{ if(!Array.isArray(questions)||questions.length!==30) throw new Error('length'); });
+  t('לכל שאלה 4 אופציות',()=>{ if(!questions.every(q=>Array.isArray(q.options)&&q.options.length===4)) throw new Error('options!=4'); });
+  t('אינדקס תשובה חוקי',()=>{ if(!questions.every(q=>Number.isInteger(q.correct)&&q.correct>=0&&q.correct<q.options.length)) throw new Error('bad correct'); });
+})();
+</script>
+</body>
+</html>
